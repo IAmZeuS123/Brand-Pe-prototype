@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: {
+                            850: '#1e293b', 
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            overflow: auto;
+        }
+
+        /* --- Animations --- */
+        .fade-in-up {
+            animation: fadeInUp 0.6s ease-out forwards;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        @keyframes fadeInUp {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- Dashboard Styles --- */
+        .folder-flap {
+            position: relative;
+            background: #f1f5f9;
+            margin-bottom: -8px;
+            padding: 12px 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            clip-path: polygon(0 0, 92% 0, 100% 100%, 0 100%);
+            border-left: 4px solid transparent;
+            width: 90%;
+            user-select: none;
+        }
+
+        .dark .folder-flap { background: #1e293b; }
+        .folder-flap:hover { background: #e2e8f0; }
+        .dark .folder-flap:hover { background: #334155; }
+
+        .folder-flap.active {
+            background: #ffffff;
+            width: 98%;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            border-left-color: #3b82f6;
+            z-index: 10;
+        }
+        .dark .folder-flap.active {
+            background: #0f172a;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+        }
+
+        .folder-flap span { font-weight: 500; color: #64748b; transition: color 0.3s; }
+        .dark .folder-flap span { color: #94a3b8; }
+        
+        .folder-flap.active span { color: #1e293b; font-weight: 600; }
+        .dark .folder-flap.active span { color: #e2e8f0; }
+
+        /* Platform Selection Button Styles */
+        .platform-btn {
+            aspect-ratio: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1rem;
+            background-color: white;
+            border: 1px solid #e2e8f0;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            color: #64748b;
+        }
+        .dark .platform-btn { background-color: #0f172a; border-color: #334155; color: #94a3b8; }
+
+        .platform-btn:hover {
+            border-color: #cbd5e1;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        .dark .platform-btn:hover { border-color: #475569; }
+
+        .platform-btn.selected {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+        }
+        .dark .platform-btn.selected { background-color: #1e293b; border-color: #3b82f6; color: #60a5fa; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Upload Squircle */
+        .upload-squircle {
+            border-radius: 2.5rem;
+            background-color: rgba(241, 245, 249, 0.7);
+            border: 2px dashed transparent;
+            transition: all 0.3s ease;
+        }
+        .dark .upload-squircle { background-color: rgba(30, 41, 59, 0.7); }
+        
+        .upload-squircle:hover {
+            background-color: rgba(241, 245, 249, 1);
+            border-color: #cbd5e1;
+        }
+        .dark .upload-squircle:hover { background-color: rgba(30, 41, 59, 1); border-color: #475569; }
+
+        /* Network Bars */
+        .network-bar {
+            width: 6px;
+            height: 20px;
+            background-color: #e2e8f0;
+            border-radius: 4px;
+            animation: signalPulse 1.5s infinite;
+        }
+        .dark .network-bar { background-color: #334155; }
+        
+        .network-bar:nth-child(1) { height: 20px; animation-delay: 0.0s; }
+        .network-bar:nth-child(2) { height: 30px; animation-delay: 0.2s; }
+        .network-bar:nth-child(3) { height: 40px; animation-delay: 0.4s; }
+        .network-bar:nth-child(4) { height: 30px; animation-delay: 0.6s; }
+        .network-bar:nth-child(5) { height: 20px; animation-delay: 0.8s; }
+
+        @keyframes signalPulse {
+            0%, 100% { background-color: #e2e8f0; transform: scaleY(1); }
+            50% { background-color: #3b82f6; transform: scaleY(1.2); }
+        }
+
+        .pulse-ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 2px solid #3b82f6;
+            opacity: 0;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+
+        /* Glassmorphism Button */
+        .glass-btn {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            transition: all 0.3s ease;
+        }
+        .dark .glass-btn { background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); }
+        
+        .glass-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.025);
+            background: rgba(255, 255, 255, 0.9);
+        }
+        .dark .glass-btn:hover { background: rgba(30, 41, 59, 0.8); }
+        
+        /* Avatar Modal Styles */
+        .category-btn {
+            text-align: left; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
+            font-size: 0.875rem; font-weight: 500; color: rgba(255,255,255,0.7); transition: all 0.2s;
+        }
+        .category-btn:hover, .category-btn.active { background: rgba(255,255,255,0.15); color: white; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen w-full relative transition-colors duration-300">
+
+    <!-- ===========================
+         VIEW 1: LOGIN SCREEN 
+         =========================== -->
+    <div id="login-view" class="absolute inset-0 z-50 flex items-center justify-center p-4 transition-all duration-700 ease-in-out bg-cover bg-center" style="background-image: url('https://i.ibb.co/5gNNdg3D/wmremove-transformed.png');">
+        
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+
+        <div class="fade-in-up w-full max-w-sm bg-white/10 backdrop-blur-md rounded-3xl shadow-2xl border border-white/20 p-8 sm:p-10 relative overflow-hidden z-10">
+            
+            <div class="flex justify-center mb-10">
+                <div class="relative group cursor-pointer" onclick="openAvatarModal()">
+                    <div id="login-avatar-preview" class="w-24 h-24 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center text-white shadow-lg group-hover:shadow-xl transition-all duration-300 overflow-hidden bg-cover bg-center bg-no-repeat">
+                        <i id="login-avatar-icon" class="fas fa-user text-3xl"></i>
+                    </div>
+                    <div class="absolute bottom-0 right-0 bg-blue-600/90 backdrop-blur-md w-8 h-8 rounded-full flex items-center justify-center border border-white/40 shadow-lg group-hover:scale-110 transition-transform">
+                        <i class="fas fa-pencil-alt text-xs text-white"></i>
+                    </div>
+                </div>
+            </div>
+
+            <form id="loginForm" class="space-y-5" onsubmit="handleLogin(event)">
+                <div class="relative input-group">
+                    <label for="username-input" class="sr-only">Username</label>
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <i class="fa-solid fa-user text-white/70"></i>
+                    </div>
+                    <input aria-label="Username" type="text" id="username-input" class="w-full py-3.5 pl-11 pr-4 bg-white/10 text-white placeholder-white/60 rounded-full border border-white/20 focus:bg-white/20 focus:border-white focus:ring-4 focus:ring-white/10 outline-none transition-all duration-200 text-sm font-medium" placeholder="Username" required>
+                </div>
+
+                <div class="relative input-group">
+                    <label for="password-input" class="sr-only">Password</label>
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <i class="fa-solid fa-lock text-white/70 text-xs"></i>
+                    </div>
+                    <input aria-label="Password" type="password" id="password-input" class="w-full py-3.5 pl-11 pr-12 bg-white/10 text-white placeholder-white/60 rounded-full border border-white/20 focus:bg-white/20 focus:border-white focus:ring-4 focus:ring-white/10 outline-none transition-all duration-200 text-sm font-medium" placeholder="Password">
+                    <button type="button" onclick="togglePasswordVisibility()" class="absolute inset-y-0 right-0 pr-4 flex items-center text-white/70 hover:text-white focus:outline-none transition-colors z-10 cursor-pointer" aria-label="Toggle password visibility">
+                        <i id="password-toggle-icon" class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between text-xs px-2 pt-1 text-white/80">
+                    <label class="flex items-center space-x-2 cursor-pointer hover:text-white transition-colors">
+                        <input type="checkbox" class="rounded border-white/40 text-blue-500 focus:ring-blue-500 bg-transparent">
+                        <span>Remember me</span>
+                    </label>
+                    <a href="#" class="hover:text-white transition-colors hover:underline">Forgot password?</a>
+                </div>
+
+                <button id="login-submit" type="submit" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3.5 rounded-full shadow-lg shadow-blue-900/50 transform active:scale-95 transition-all duration-200 flex items-center justify-center space-x-2 border border-blue-500/50">
+                    <span>Sign In</span>
+                    <i class="fa-solid fa-arrow-right text-xs opacity-70"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===========================
+         AVATAR PICKER MODAL (Glassmorphism)
+         =========================== -->
+    <div id="avatar-modal" class="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300 pointer-events-none">
+        <div class="w-[600px] h-[400px] bg-white/10 backdrop-blur-xl rounded-2xl border border-white/20 shadow-2xl flex overflow-hidden transform scale-95 transition-transform duration-300" id="avatar-modal-content">
+            
+            <div class="w-1/3 border-r border-white/10 p-4 flex flex-col gap-1 bg-black/20">
+                <h3 class="text-white/50 text-xs font-bold uppercase tracking-wider mb-2 px-2">Library</h3>
+                <button class="category-btn active" onclick="loadAvatarCategory('nature', this)">Nature</button>
+                <button class="category-btn" onclick="loadAvatarCategory('abstract', this)">Abstract</button>
+                <button class="category-btn" onclick="loadAvatarCategory('gradients', this)">Gradients</button>
+                
+                <div class="mt-auto pt-4 border-t border-white/10">
+                     <h3 class="text-white/50 text-xs font-bold uppercase tracking-wider mb-2 px-2">Custom</h3>
+                     <button class="category-btn flex items-center gap-2 text-blue-300 hover:text-blue-200" onclick="document.getElementById('avatar-input').click()">
+                        <i class="fas fa-camera"></i> Camera / File
+                     </button>
+                     <input type="file" id="avatar-input" accept="image/*" class="hidden" onchange="previewAvatar(event)">
+                </div>
+            </div>
+
+            <div class="w-2/3 flex flex-col">
+                <div class="p-4 border-b border-white/10 flex justify-between items-center bg-white/5">
+                    <span id="category-title" class="text-white font-medium">Select Profile Picture</span>
+                    <button onclick="closeAvatarModal()" class="text-white/60 hover:text-white transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div id="avatar-grid" class="flex-1 p-4 overflow-y-auto grid grid-cols-3 gap-4 content-start"></div>
+                <div class="p-4 border-t border-white/10 bg-white/5 flex justify-end gap-2">
+                    <button onclick="closeAvatarModal()" class="px-4 py-2 rounded-lg text-white/80 hover:bg-white/10 transition-colors text-sm">Cancel</button>
+                    <button onclick="confirmAvatarSelection()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium shadow-lg">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===========================
+         VIEW 2: DASHBOARD
+         =========================== -->
+    <div id="dashboard-view" class="absolute inset-0 z-0 hidden opacity-0 flex overflow-hidden bg-[#f8fafc] dark:bg-slate-950 transition-all duration-300 ease-in-out pointer-events-none">
+        
+        <aside class="w-20 md:w-64 bg-white dark:bg-slate-900 border-r border-slate-100 dark:border-slate-800 flex flex-col items-center md:items-stretch py-8 shrink-0 z-20 shadow-sm relative transition-colors duration-300">
+            <div class="flex flex-col items-center px-4 mb-8">
+                <div id="sidebar-avatar" class="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 border-2 border-white dark:border-slate-700 shadow-md flex items-center justify-center text-slate-400 dark:text-slate-500 overflow-hidden mb-3 bg-cover bg-center bg-no-repeat">
+                     <i class="fas fa-user text-2xl"></i>
+                </div>
+                <h3 id="sidebar-username" class="hidden md:block font-semibold text-slate-700 dark:text-slate-200">Loading...</h3>
+                <span class="hidden md:block text-xs text-slate-400 dark:text-slate-500">Admin</span>
+                <button onclick="handleLogout()" class="mt-2 text-xs text-red-400 hover:text-red-600 underline">Sign Out</button>
+            </div>
+
+            <div class="w-full flex flex-col items-start pl-0 md:pl-2 mb-8 space-y-1">
+                <div class="folder-flap active hidden md:block" onclick="activateTab(this)"><span>Project 1</span></div>
+                <div class="folder-flap hidden md:block" onclick="activateTab(this)"><span>Project 2</span></div>
+                <div class="folder-flap hidden md:block" onclick="activateTab(this)"><span>Project 3</span></div>
+                <div class="md:hidden w-full flex flex-col items-center space-y-4 text-slate-400 dark:text-slate-500">
+                    <i class="fas fa-folder text-blue-500"></i><i class="fas fa-folder"></i><i class="fas fa-folder"></i>
+                </div>
+            </div>
+
+            <div class="w-full px-6 flex-1 overflow-y-auto no-scrollbar">
+                <p class="hidden md:block text-xs font-bold text-slate-300 dark:text-slate-600 uppercase tracking-wider mb-4">Connect</p>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between group cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-2 rounded-lg transition-colors" onclick="showYoutubeView()">
+                        <div class="flex items-center gap-3">
+                            <i class="fab fa-youtube text-red-500 w-5 text-center"></i>
+                            <span class="hidden md:block text-sm text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white">Youtube</span>
+                        </div>
+                        <div class="w-2 h-2 rounded-full bg-green-400 hidden md:block"></div>
+                    </div>
+                     <div class="flex items-center justify-between group cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-2 rounded-lg transition-colors" onclick="showInstagramView()">
+                        <div class="flex items-center gap-3">
+                            <i class="fab fa-instagram text-pink-500 w-5 text-center"></i>
+                            <span class="hidden md:block text-sm text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white">Instagram</span>
+                        </div>
+                        <div class="w-2 h-2 rounded-full bg-slate-200 dark:bg-slate-600 hidden md:block"></div>
+                    </div>
+                     <div class="flex items-center justify-between group cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-2 rounded-lg transition-colors" onclick="showFacebookView()">
+                        <div class="flex items-center gap-3">
+                            <i class="fab fa-facebook text-blue-600 w-5 text-center"></i>
+                            <span class="hidden md:block text-sm text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white">Facebook</span>
+                        </div>
+                        <div class="w-2 h-2 rounded-full bg-green-400 hidden md:block"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Settings Menu & Button -->
+            <div class="mt-auto pb-4 relative flex justify-center md:justify-start md:px-6 z-50">
+                <button onclick="toggleSettingsMenu()" id="settings-btn" class="w-10 h-10 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300 transition-colors flex items-center justify-center cursor-pointer">
+                    <i class="fas fa-cog"></i>
+                </button>
+                
+                <div id="settings-menu" class="absolute bottom-14 left-10 w-48 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-slate-100 dark:border-slate-700 p-3 hidden opacity-0 translate-y-2 flex-col gap-2 origin-bottom-left transition-all duration-200 z-[100]">
+                    <div class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer group" onclick="toggleTheme()">
+                        <div class="flex items-center gap-3 text-slate-600 dark:text-slate-300">
+                            <div class="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400 flex items-center justify-center">
+                                <i class="fas fa-display text-xs"></i>
+                            </div>
+                            <span class="text-sm font-medium group-hover:text-slate-900 dark:group-hover:text-white">Display</span>
+                        </div>
+                        <div class="relative w-10 h-5 bg-slate-200 dark:bg-slate-700 rounded-full flex items-center p-1 transition-colors duration-300" id="theme-toggle-bg">
+                            <div class="w-3 h-3 bg-white dark:bg-slate-900 rounded-full shadow-md transform transition-transform duration-300 flex items-center justify-center" id="theme-toggle-knob">
+                                <i class="fas fa-moon text-[8px] text-slate-400" id="theme-toggle-icon"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="flex-1 bg-[#f8fafc] dark:bg-slate-950 p-6 md:p-10 overflow-y-auto transition-colors duration-300">
+            
+            <div class="mb-8 fade-in-up" style="animation-delay: 0.1s;">
+                <h1 class="text-3xl md:text-4xl font-light text-slate-800 dark:text-white">
+                    Good Morning <span id="dash-username" class="font-semibold">User</span>,
+                </h1>
+                <p class="text-slate-500 dark:text-slate-400 mt-2 text-lg">
+                    <span id="posts-count" class="text-emerald-500 font-semibold">...</span> posts in the last 8 hours
+                </p>
+            </div>
+
+            <div class="w-full h-64 bg-white dark:bg-slate-900 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-none border dark:border-slate-800 p-6 mb-8 relative overflow-hidden fade-in-up transition-colors duration-300" style="animation-delay: 0.2s;">
+                <canvas id="financeGraph" class="w-full h-full"></canvas>
+                <div class="absolute inset-0 pointer-events-none bg-gradient-to-t from-white/10 to-transparent dark:from-slate-900/10"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 fade-in-up" style="animation-delay: 0.3s;">
+                <!-- Schedule Post Button -->
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg transition-all duration-300 cursor-pointer group" onclick="showScheduleView()">
+                    <div class="w-12 h-12 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-500 dark:text-purple-400 flex items-center justify-center mb-4 group-hover:bg-purple-500 group-hover:text-white transition-colors">
+                        <i class="fas fa-calendar-plus text-xl"></i>
+                    </div>
+                    <h3 class="font-semibold text-slate-700 dark:text-slate-200">Schedule Post</h3>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-2">Click to schedule new content</p>
+                </div>
+
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg transition-all duration-300 cursor-pointer group">
+                    <div class="w-12 h-12 rounded-xl bg-orange-50 dark:bg-orange-900/30 text-orange-500 dark:text-orange-400 flex items-center justify-center mb-4 group-hover:bg-orange-500 group-hover:text-white transition-colors">
+                        <i class="fas fa-chart-pie text-xl"></i>
+                    </div>
+                    <h3 class="font-semibold text-slate-700 dark:text-slate-200">Recent Insights</h3>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-2">View performance stats</p>
+                </div>
+                
+                <!-- Phone Transfer Button -->
+                 <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg transition-all duration-300 cursor-pointer group" onclick="showTransferView()">
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400 flex items-center justify-center mb-4 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                        <i class="fas fa-mobile-alt text-xl"></i>
+                    </div>
+                    <h3 class="font-semibold text-slate-700 dark:text-slate-200">Phone Transfer</h3>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-2">Transfer from phone to mobile</p>
+                </div>
+
+                 <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg transition-all duration-300 cursor-pointer group">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-500 dark:text-emerald-400 flex items-center justify-center mb-4 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
+                        <i class="fas fa-exchange-alt text-xl"></i>
+                    </div>
+                    <h3 class="font-semibold text-slate-700 dark:text-slate-200">Data Sync</h3>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-2">Transfer from phone to mobile</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===========================
+         VIEW 3: SCHEDULE POST
+         =========================== -->
+    <div id="schedule-view" class="absolute inset-0 z-0 hidden opacity-0 bg-[#f8fafc] dark:bg-slate-950 transition-opacity duration-700 ease-in-out overflow-y-auto pointer-events-none">
+        <!-- ... existing content ... -->
+        <div class="w-full h-full flex flex-col px-8 py-6 md:py-10">
+            <div class="flex items-center gap-4 mb-8">
+                <button onclick="hideScheduleView()" class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:shadow-md transition-all">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h1 class="text-3xl font-light text-slate-800 dark:text-white">Schedule <span class="font-semibold">Post</span></h1>
+            </div>
+            <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
+                <!-- ... existing grid content ... -->
+                <div class="space-y-8">
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-white dark:border-slate-800 shadow-sm transition-colors duration-300">
+                        <p class="text-slate-500 dark:text-slate-400 font-medium mb-6">Scheduling your post? Choose the platform below</p>
+                        <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                            <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-youtube text-2xl text-red-500 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Youtube</span>
+                            </button>
+                            <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-instagram text-2xl text-pink-500 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Instagram</span>
+                            </button>
+                            <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-facebook text-2xl text-blue-600 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Facebook</span>
+                            </button>
+                             <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-google text-2xl text-blue-400 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Google MBP</span>
+                            </button>
+                             <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-twitter text-2xl text-sky-400 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Twitter</span>
+                            </button>
+                             <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-whatsapp text-2xl text-green-500 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Whatsapp</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-white dark:border-slate-800 shadow-sm transition-colors duration-300">
+                        <p class="text-slate-500 dark:text-slate-400 font-medium mb-6">Paid Ads</p>
+                        <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                            <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-meta text-2xl text-blue-700 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Meta</span>
+                            </button>
+                            <button class="platform-btn group dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400" onclick="toggleSelection(this)">
+                                <i class="fab fa-google text-2xl text-yellow-400 mb-2 group-hover:scale-110 transition-transform"></i>
+                                <span class="text-xs font-medium">Google Ads</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col space-y-6">
+                    <div class="upload-squircle w-full aspect-square flex flex-col items-center justify-center cursor-pointer group relative overflow-hidden transition-colors duration-300">
+                        <i class="fas fa-plus text-6xl text-slate-400 group-hover:text-slate-500 transition-colors mb-4"></i>
+                        <span class="text-slate-400 text-sm font-medium">Upload File</span>
+                        <input type="file" class="absolute inset-0 opacity-0 cursor-pointer">
+                    </div>
+                    <div class="w-full">
+                        <textarea class="w-full h-32 bg-white dark:bg-slate-900 dark:text-slate-200 rounded-2xl border border-white dark:border-slate-800 shadow-sm p-4 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none text-slate-600 placeholder-slate-400 transition-all" placeholder="Type your content..."></textarea>
+                    </div>
+                    <button onclick="scheduleNow()" class="w-full bg-slate-900 dark:bg-blue-600 hover:bg-black dark:hover:bg-blue-700 text-white py-4 rounded-xl font-medium shadow-lg hover:shadow-xl transition-all active:scale-[0.98]">
+                        Schedule Now
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===========================
+         VIEW 4: PHONE TRANSFER
+         =========================== -->
+    <div id="transfer-view" class="absolute inset-0 z-0 hidden opacity-0 bg-[#f8fafc] dark:bg-slate-950 transition-opacity duration-700 ease-in-out pointer-events-none">
+        <!-- ... existing content ... -->
+        <div class="max-w-6xl mx-auto p-6 md:p-10 h-full flex flex-col">
+            <div class="flex items-center gap-4 mb-8">
+                <button onclick="hideTransferView()" class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:shadow-md transition-all">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h1 class="text-3xl font-light text-slate-800 dark:text-white">Phone <span class="font-semibold">Transfer</span></h1>
+            </div>
+            <div class="flex-1 flex flex-col items-center justify-center">
+                <div class="bg-white dark:bg-slate-900 w-full max-w-4xl p-10 md:p-16 rounded-[3rem] shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-12 md:gap-4 transition-colors duration-300">
+                    <div class="absolute -top-32 -left-32 w-64 h-64 bg-blue-50 dark:bg-blue-900/20 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
+                    <div class="absolute -bottom-32 -right-32 w-64 h-64 bg-emerald-50 dark:bg-emerald-900/20 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
+                    <div class="flex flex-col items-center relative z-10">
+                        <div class="w-40 h-40 rounded-3xl bg-slate-50 dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 shadow-inner mb-6">
+                            <i class="fas fa-laptop text-6xl"></i>
+                        </div>
+                        <h3 class="font-semibold text-slate-700 dark:text-slate-200 text-lg">Your PC</h3>
+                        <p class="text-xs text-slate-400">Waiting for connection...</p>
+                        <p id="transfer-code" class="text-xs font-mono text-blue-500 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded mt-2">Code: ...</p>
+                    </div>
+                    <div class="flex gap-2 items-center justify-center h-20 opacity-50">
+                        <div class="network-bar"></div>
+                        <div class="network-bar"></div>
+                        <div class="network-bar"></div>
+                        <div class="network-bar"></div>
+                        <div class="network-bar"></div>
+                    </div>
+                    <div class="flex flex-col items-center relative z-10">
+                        <div id="transfer-instruction" class="absolute -top-16 text-center w-64 transition-all duration-500 opacity-100">
+                             <p class="text-sm font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 px-4 py-2 rounded-full border border-slate-100 dark:border-slate-700 inline-block shadow-sm">
+                                <i class="fas fa-bluetooth-b text-blue-500 mr-1"></i> Turn on Bluetooth or QuickShare
+                             </p>
+                        </div>
+                        <div class="relative">
+                            <div id="pulse-ring" class="pulse-ring"></div>
+                            <div id="target-device-container" class="w-40 h-40 rounded-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-700 flex items-center justify-center text-slate-300 dark:text-slate-600 shadow-inner mb-6 transition-all duration-500">
+                                <i id="target-device-icon" class="fas fa-mobile-alt text-4xl animate-pulse"></i>
+                            </div>
+                        </div>
+                        <h3 id="target-device-name" class="font-semibold text-slate-700 dark:text-slate-200 text-lg transition-all">Scanning...</h3>
+                        <p id="target-device-status" class="text-xs text-slate-400">Looking for nearby devices</p>
+                        <button id="accept-btn" class="mt-4 px-6 py-2 bg-blue-600 text-white rounded-full text-sm font-medium shadow-lg hover:bg-blue-700 transition-all scale-90 opacity-0 pointer-events-none">
+                            Accept Connection
+                        </button>
+                    </div>
+                </div>
+                <button onclick="simulateRemoteDevice()" class="mt-12 text-xs text-slate-300 dark:text-slate-600 hover:text-slate-500 transition-colors">
+                    [ Simulate Remote Device Connection ]
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===========================
+         VIEW 5: YOUTUBE
+         =========================== -->
+    <div id="youtube-view" class="absolute inset-0 z-0 hidden opacity-0 bg-gradient-to-l from-red-50 to-white dark:from-red-950/30 dark:to-slate-950 transition-opacity duration-700 ease-in-out overflow-y-auto pointer-events-none">
+        <!-- ... existing content ... -->
+        <div class="w-full h-full flex flex-col px-8 py-6 md:py-10">
+            <div class="flex justify-between items-start mb-12">
+                <div class="flex flex-col gap-4">
+                    <div class="flex items-center gap-4">
+                        <button onclick="hideYoutubeView()" class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:shadow-md transition-all">
+                            <i class="fas fa-arrow-left"></i>
+                        </button>
+                        <div class="flex items-center gap-2">
+                            <i class="fab fa-youtube text-4xl text-red-600"></i>
+                            <h1 class="text-3xl font-light text-slate-800 dark:text-white">YouTube <span class="font-semibold">Studio</span></h1>
+                        </div>
+                    </div>
+                    <p class="text-slate-500 dark:text-slate-400 text-lg ml-14">Share your content with over 2.5+ billion users across the globe</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 border-2 border-white dark:border-slate-700 shadow-sm overflow-hidden cursor-pointer hover:ring-2 ring-red-100 transition-all flex items-center justify-center text-slate-400">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 border-2 border-white dark:border-slate-700 shadow-sm overflow-hidden cursor-pointer hover:ring-2 ring-red-100 transition-all flex items-center justify-center text-slate-400">
+                        <i class="fas fa-user-tie"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start h-full">
+                <div class="lg:col-span-3 xl:col-span-3 flex flex-col items-center bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 h-fit transition-colors duration-300">
+                    <div class="w-32 h-32 rounded-full bg-slate-100 dark:bg-slate-800 mb-4 flex items-center justify-center text-slate-400 text-4xl shadow-inner relative overflow-hidden">
+                         <i class="fas fa-user-circle"></i>
+                    </div>
+                    <h2 class="text-xl font-semibold text-slate-800 dark:text-slate-200">Channel Name</h2>
+                    <p class="text-sm text-slate-400">@generic_channel</p>
+                    <button class="mt-6 px-6 py-2 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm font-medium hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors">
+                        Manage Channel
+                    </button>
+                </div>
+                <!-- SPACER -->
+                <div class="hidden lg:block lg:col-span-2 xl:col-span-4"></div>
+                <!-- VIDEO -->
+                <div class="lg:col-span-3 xl:col-span-2 flex flex-col items-center gap-4">
+                    <h3 class="text-slate-600 dark:text-slate-400 font-medium text-center w-full">Your top performing content this week</h3>
+                    <div class="aspect-[9/16] w-full bg-slate-800 rounded-[2rem] shadow-lg relative overflow-hidden group cursor-pointer">
+                         <div class="absolute inset-0 flex items-center justify-center bg-slate-900/50 group-hover:bg-slate-900/30 transition-all">
+                            <i class="fas fa-play-circle text-6xl text-white opacity-80 group-hover:scale-110 transition-transform"></i>
+                        </div>
+                        <div class="absolute bottom-6 left-6 right-6">
+                            <p class="text-white font-medium line-clamp-2">How to build a dashboard in 2026</p>
+                            <p class="text-white/70 text-xs mt-1">Posted 2 days ago</p>
+                        </div>
+                    </div>
+                </div>
+                <!-- ANALYTICS -->
+                <div class="lg:col-span-4 xl:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 h-fit transition-colors duration-300">
+                    <h3 class="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-6">Analytics</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+                            <p class="font-bold text-slate-500 dark:text-slate-400 text-xs mb-1">Total Views</p>
+                            <p class="text-xl font-bold text-slate-800 dark:text-slate-100">1.2M</p>
+                        </div>
+                        <div class="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+                            <p class="font-bold text-slate-500 dark:text-slate-400 text-xs mb-1">Watch Hours</p>
+                            <p class="text-xl font-bold text-slate-800 dark:text-slate-100">45.2K</p>
+                        </div>
+                        <div class="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+                            <p class="font-bold text-slate-500 dark:text-slate-400 text-xs mb-1">Video Duration</p>
+                            <p class="text-xl font-bold text-slate-800 dark:text-slate-100">12:45</p>
+                        </div>
+                        <div class="p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+                            <p class="font-bold text-slate-500 dark:text-slate-400 text-xs mb-1">Avg. Watch Time</p>
+                            <p class="text-xl font-bold text-slate-800 dark:text-slate-100">8:30</p>
+                        </div>
+                        <div class="col-span-2 p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+                            <p class="font-bold text-slate-500 dark:text-slate-400 text-xs mb-2">Top Countries</p>
+                            <div class="flex gap-2 flex-wrap">
+                                <span class="px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300">USA</span>
+                                <span class="px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300">India</span>
+                                <span class="px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300">UK</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===========================
+         VIEW 6: FACEBOOK
+         =========================== -->
+    <div id="facebook-view" class="absolute inset-0 z-0 hidden opacity-0 bg-[#f8fafc] dark:bg-slate-950 transition-opacity duration-700 ease-in-out overflow-y-auto pointer-events-none">
+        <!-- ... existing content ... -->
+        <div class="max-w-7xl mx-auto p-6 md:p-10 h-full flex flex-col">
+            <div class="flex justify-between items-start mb-10">
+                <div class="flex flex-col gap-4">
+                    <div class="flex items-center gap-4">
+                        <button onclick="hideFacebookView()" class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:shadow-md transition-all">
+                            <i class="fas fa-arrow-left"></i>
+                        </button>
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-blue-600 rounded-lg flex items-center justify-center text-white text-2xl shadow-md">
+                                <i class="fab fa-facebook-f"></i>
+                            </div>
+                            <h1 class="text-3xl font-light text-slate-800 dark:text-white">Facebook <span class="font-semibold">Manager</span></h1>
+                        </div>
+                    </div>
+                    <p class="text-slate-500 dark:text-slate-400 text-lg ml-16">Connect with everyone, regardless the age group</p>
+                </div>
+                <div class="flex -space-x-3">
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-400 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-user"></i></div>
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-slate-300 dark:bg-slate-600 flex items-center justify-center text-slate-500 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-user-friends"></i></div>
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-blue-500 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-plus"></i></div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start h-full">
+                <div class="lg:col-span-3 xl:col-span-3 flex flex-col gap-8">
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm transition-colors duration-300">
+                        <h3 class="text-slate-500 dark:text-slate-400 font-medium mb-4">Facebook Pages</h3>
+                        <div class="flex flex-col gap-4">
+                            <div class="flex items-center gap-3 p-2 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer">
+                                <div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-400"><i class="fas fa-flag"></i></div>
+                                <span class="text-slate-700 dark:text-slate-300 font-medium">Facebook Page 1</span>
+                            </div>
+                            <div class="flex items-center gap-3 p-2 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer">
+                                <div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-400"><i class="fas fa-flag"></i></div>
+                                <span class="text-slate-700 dark:text-slate-300 font-medium">Facebook Page 2</span>
+                            </div>
+                            <div class="flex items-center gap-3 p-2 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer">
+                                <div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-400"><i class="fas fa-flag"></i></div>
+                                <span class="text-slate-700 dark:text-slate-300 font-medium">Facebook Page 3</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button class="glass-btn h-32 rounded-2xl flex flex-col items-center justify-center gap-2 group">
+                            <i class="fas fa-film text-3xl text-pink-600 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 text-sm font-medium">Reel</span>
+                        </button>
+                        <button class="glass-btn h-32 rounded-2xl flex flex-col items-center justify-center gap-2 group">
+                            <i class="fas fa-pen-square text-3xl text-blue-600 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 text-sm font-medium">Post</span>
+                        </button>
+                        <button class="glass-btn h-32 rounded-2xl flex flex-col items-center justify-center gap-2 group">
+                            <i class="fas fa-images text-3xl text-green-500 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 text-sm font-medium">Carousel</span>
+                        </button>
+                        <button class="glass-btn h-32 rounded-2xl flex flex-col items-center justify-center gap-2 group">
+                            <i class="fab fa-facebook-messenger text-3xl text-purple-600 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 text-sm font-medium">Broadcast</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Spacer -->
+                <div class="hidden lg:block lg:col-span-2 xl:col-span-4"></div>
+
+                <div class="lg:col-span-3 xl:col-span-2 flex flex-col gap-4">
+                     <div class="flex flex-col gap-4">
+                        <h3 class="text-slate-600 dark:text-slate-400 font-medium text-center">Your top performing content</h3>
+                        <div class="aspect-[9/16] w-full bg-slate-900 rounded-[2rem] shadow-lg relative overflow-hidden group cursor-pointer">
+                            <div class="absolute inset-0 flex items-center justify-center bg-slate-900/50 group-hover:bg-slate-900/30 transition-all">
+                                <i class="fas fa-play text-4xl text-white opacity-80 group-hover:scale-110 transition-transform"></i>
+                            </div>
+                            <div class="absolute bottom-6 left-6 right-6">
+                                <p class="text-white font-medium line-clamp-2">Viral marketing tips 2026</p>
+                                <div class="flex items-center gap-2 mt-2">
+                                    <i class="fas fa-heart text-red-500 text-xs"></i> <span class="text-white/90 text-xs">4.2K</span>
+                                    <i class="fas fa-comment text-blue-400 text-xs ml-2"></i> <span class="text-white/90 text-xs">240</span>
+                                </div>
+                            </div>
+                        </div>
+                     </div>
+                </div>
+                
+                <div class="lg:col-span-4 xl:col-span-3">
+                     <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm h-full transition-colors duration-300">
+                        <h3 class="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-6">Analytics</h3>
+                        <div class="space-y-6">
+                            <div class="flex justify-between items-center border-b border-slate-50 dark:border-slate-800 pb-2">
+                                <span class="font-bold text-slate-500 dark:text-slate-400 text-sm">Followers</span>
+                                <span class="font-semibold text-slate-800 dark:text-slate-100">45.2K</span>
+                            </div>
+                            <div class="flex justify-between items-center border-b border-slate-50 dark:border-slate-800 pb-2">
+                                <span class="font-bold text-slate-500 dark:text-slate-400 text-sm">Engagement</span>
+                                <span class="font-semibold text-slate-800 dark:text-slate-100 text-green-500">+12.5%</span>
+                            </div>
+                            <div class="flex justify-between items-center border-b border-slate-50 dark:border-slate-800 pb-2">
+                                <span class="font-bold text-slate-500 dark:text-slate-400 text-sm">Reach</span>
+                                <span class="font-semibold text-slate-800 dark:text-slate-100">120K</span>
+                            </div>
+                            <div class="flex justify-between items-center border-b border-slate-50 dark:border-slate-800 pb-2">
+                                <span class="font-bold text-slate-500 dark:text-slate-400 text-sm">Impressions</span>
+                                <span class="font-semibold text-slate-800 dark:text-slate-100">89K</span>
+                            </div>
+                        </div>
+                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===========================
+         VIEW 7: INSTAGRAM
+         =========================== -->
+    <div id="instagram-view" class="absolute inset-0 z-0 hidden opacity-0 bg-gradient-to-b from-pink-100 to-white dark:from-pink-950/30 dark:to-slate-950 transition-opacity duration-700 ease-in-out overflow-y-auto pointer-events-none">
+        <!-- ... existing content ... -->
+        <div class="max-w-7xl mx-auto p-6 md:p-10 h-full flex flex-col">
+            <div class="flex flex-col items-center justify-center mb-10 relative">
+                <button onclick="hideInstagramView()" class="absolute left-0 top-0 w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:shadow-md transition-all">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <div class="w-16 h-16 bg-gradient-to-tr from-yellow-400 via-red-500 to-purple-600 rounded-[20px] flex items-center justify-center text-white text-3xl shadow-lg mb-4">
+                    <i class="fab fa-instagram"></i>
+                </div>
+                <h1 class="text-3xl font-light text-slate-800 dark:text-white">Instagram</h1>
+                <p class="text-slate-500 dark:text-slate-400 mt-2">Share your content on the most active platform</p>
+                <div class="absolute right-0 top-0 flex -space-x-3">
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-400 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-user"></i></div>
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-slate-300 dark:bg-slate-600 flex items-center justify-center text-slate-500 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-user-astronaut"></i></div>
+                    <div class="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 bg-pink-100 dark:bg-pink-900/50 flex items-center justify-center text-pink-500 overflow-hidden cursor-pointer shadow-sm hover:z-10 transition-all"><i class="fas fa-plus"></i></div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start h-full">
+                <div class="lg:col-span-3 xl:col-span-3 flex flex-col justify-center h-full">
+                    <div class="grid grid-cols-2 gap-6">
+                        <button class="glass-btn h-40 rounded-3xl flex flex-col items-center justify-center gap-3 group">
+                            <i class="fas fa-paper-plane text-4xl text-blue-500 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 font-medium">Story</span>
+                        </button>
+                        <button class="glass-btn h-40 rounded-3xl flex flex-col items-center justify-center gap-3 group">
+                            <i class="fas fa-square-plus text-4xl text-slate-700 dark:text-slate-200 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 font-medium">Post</span>
+                        </button>
+                        <button class="glass-btn h-40 rounded-3xl flex flex-col items-center justify-center gap-3 group">
+                            <i class="fas fa-clapperboard text-4xl text-pink-600 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 font-medium">Reel</span>
+                        </button>
+                        <button class="glass-btn h-40 rounded-3xl flex flex-col items-center justify-center gap-3 group">
+                            <i class="fas fa-layer-group text-4xl text-purple-500 group-hover:scale-110 transition-transform"></i>
+                            <span class="text-slate-600 dark:text-slate-300 font-medium">Carousel</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Spacer -->
+                <div class="hidden lg:block lg:col-span-2 xl:col-span-4"></div>
+
+                <div class="lg:col-span-3 xl:col-span-2 flex flex-col gap-4">
+                     <div class="flex flex-col gap-4">
+                        <h3 class="text-slate-600 dark:text-slate-400 font-medium text-center">Your top performing content</h3>
+                        <div class="aspect-[9/16] w-full bg-slate-900 rounded-[2.5rem] shadow-2xl relative overflow-hidden group cursor-pointer border-4 border-white dark:border-slate-700">
+                            <div class="absolute inset-0 bg-gradient-to-br from-purple-500 to-pink-500 opacity-20"></div>
+                            <div class="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/40 transition-all">
+                                <i class="fas fa-play text-5xl text-white/90 group-hover:scale-110 transition-transform backdrop-blur-sm rounded-full p-4 bg-white/10"></i>
+                            </div>
+                            <div class="absolute bottom-8 left-6 right-6 text-white">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <div class="w-6 h-6 rounded-full bg-white/20"></div>
+                                    <span class="text-xs font-medium">username</span>
+                                </div>
+                                <p class="font-medium line-clamp-2 text-sm mb-3">Summer vibes only! ☀️ #travel #lifestyle</p>
+                                <div class="flex items-center justify-between text-xs opacity-90">
+                                    <span class="flex items-center gap-1"><i class="fas fa-heart"></i> 12.5K</span>
+                                    <span class="flex items-center gap-1"><i class="fas fa-comment"></i> 342</span>
+                                    <span class="flex items-center gap-1"><i class="fas fa-paper-plane"></i> 1.2K</span>
+                                </div>
+                            </div>
+                        </div>
+                     </div>
+                </div>
+                
+                <div class="lg:col-span-4 xl:col-span-3">
+                     <div class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-8 rounded-[2rem] border border-white dark:border-slate-800 shadow-sm h-full flex flex-col justify-center transition-colors duration-300">
+                        <h3 class="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-8 flex items-center gap-2">
+                            <i class="fas fa-chart-pie text-pink-500"></i> Analytics
+                        </h3>
+                        <div class="space-y-8">
+                            <div>
+                                <p class="font-bold text-slate-500 dark:text-slate-400 text-sm mb-1 uppercase tracking-wide">Accounts Reached</p>
+                                <p class="text-3xl font-bold text-slate-800 dark:text-slate-100">145.2K</p>
+                            </div>
+                            <div>
+                                <p class="font-bold text-slate-500 dark:text-slate-400 text-sm mb-1 uppercase tracking-wide">Content Interactions</p>
+                                <p class="text-3xl font-bold text-slate-800 dark:text-slate-100">23.8K</p>
+                            </div>
+                            <div>
+                                <p class="font-bold text-slate-500 dark:text-slate-400 text-sm mb-1 uppercase tracking-wide">Total Followers</p>
+                                <p class="text-3xl font-bold text-slate-800 dark:text-slate-100">12.4K <span class="text-sm font-medium text-green-500 ml-2">+2.4%</span></p>
+                            </div>
+                            <div>
+                                <p class="font-bold text-slate-500 dark:text-slate-400 text-sm mb-1 uppercase tracking-wide">Profile Visits</p>
+                                <p class="text-3xl font-bold text-slate-800 dark:text-slate-100">8,920</p>
+                            </div>
+                        </div>
+                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-full shadow-xl text-sm font-medium opacity-0 pointer-events-none transition-all duration-300 translate-y-[-20px] flex items-center gap-2 z-[60]">
+        <i class="fas fa-spinner fa-spin text-blue-400"></i>
+        <span>Connecting to cloud...</span>
+    </div>
+
+    <!-- Firebase & Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, setDoc, getDoc, collection, updateDoc, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 1. Initialize Firebase
+        const firebaseConfig = (typeof __firebase_config !== 'undefined') ? JSON.parse(__firebase_config) : null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const demoMode = !firebaseConfig;
+        let app, auth, db;
+        if (!demoMode) {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } else {
+            console.warn('Firebase config not provided. Running in demo mode.');
+            window.__DEMO_MODE = true;
+            window.__demoData = { username: 'Demo User', postsCount: 123 };
+        }
+
+        let currentUser = null;
+        let unsubscribeDoc = null;
+        let unsubscribeTransfer = null;
+        let currentTransferId = null;
+
+        // 2. Auth Listener
+        if (auth) {
+            onAuthStateChanged(auth, (user) => {
+                currentUser = user;
+                if (user) {
+                    showDashboard(user);
+                    listenToData(user.uid);
+                } else {
+                    showLogin();
+                    if (unsubscribeDoc) unsubscribeDoc();
+                }
+            });
+        }
+
+        // 3. UI Transition Functions
+        function showDashboard(user) {
+            const loginView = document.getElementById('login-view');
+            const dashboardView = document.getElementById('dashboard-view');
+            
+            if (loginView.classList.contains('hidden')) return;
+
+            // Make dashboard visible and INTERACTIVE
+            dashboardView.classList.remove('hidden', 'pointer-events-none');
+            dashboardView.style.zIndex = "40";
+            
+            // Check for avatar update
+            if (window.uploadedAvatar) {
+                const sidebarAvatar = document.getElementById('sidebar-avatar');
+                if (sidebarAvatar) {
+                    sidebarAvatar.style.backgroundImage = `url('${window.uploadedAvatar}')`;
+                    // Hide the default icon if present inside
+                    const icon = sidebarAvatar.querySelector('i');
+                    if (icon) icon.classList.add('hidden');
+                }
+            }
+
+            setTimeout(() => {
+                // Ensure login is deactivated
+                loginView.classList.add('opacity-0', 'pointer-events-none', 'scale-95');
+                loginView.style.zIndex = "-1"; // Push to back
+
+                dashboardView.classList.remove('opacity-0');
+                window.initGraph && window.initGraph();
+            }, 50);
+
+            setTimeout(() => {
+                loginView.classList.add('hidden');
+            }, 750);
+        }
+
+        function showLogin() {
+            const loginView = document.getElementById('login-view');
+            const dashboardView = document.getElementById('dashboard-view');
+            const scheduleView = document.getElementById('schedule-view');
+            const transferView = document.getElementById('transfer-view');
+            const youtubeView = document.getElementById('youtube-view');
+            const facebookView = document.getElementById('facebook-view');
+            const instagramView = document.getElementById('instagram-view');
+
+            loginView.classList.remove('hidden', 'pointer-events-none');
+            loginView.style.zIndex = "50";
+            
+            // Deactivate all others
+            [dashboardView, scheduleView, transferView, youtubeView, facebookView, instagramView].forEach(view => {
+                if(view) {
+                    view.classList.add('opacity-0', 'pointer-events-none');
+                    view.style.zIndex = "-1";
+                }
+            });
+            
+            setTimeout(() => {
+                loginView.classList.remove('opacity-0', 'scale-95');
+            }, 50);
+
+            setTimeout(() => {
+                [dashboardView, scheduleView, transferView, youtubeView, facebookView, instagramView].forEach(view => {
+                    if(view) view.classList.add('hidden');
+                });
+            }, 750);
+        }
+
+        // 4. Data Listening
+        function listenToData(uid) {
+             if (!db) {
+                 // Check if we have a temp username set from login
+                 if (window.tempUsername && window.__demoData) {
+                     window.__demoData.username = window.tempUsername;
+                 }
+                 updateUI(window.__demoData || { username: window.tempUsername || 'Demo User', postsCount: 0 });
+                 return;
+             }
+             const userDocRef = doc(db, 'artifacts', appId, 'users', uid, 'data', 'dashboard');
+             unsubscribeDoc = onSnapshot(userDocRef, (docSnap) => {
+                 if (docSnap.exists()) {
+                     updateUI(docSnap.data());
+                 } else {
+                     setDoc(userDocRef, { username: window.tempUsername || "User", postsCount: 700000 });
+                 }
+             });
+        }
+
+        function updateUI(data) {
+            document.getElementById('sidebar-username').innerText = data.username || "User";
+            document.getElementById('dash-username').innerText = data.username || "User";
+            document.getElementById('posts-count').innerText = data.postsCount ? data.postsCount.toLocaleString() : "0";
+        }
+
+        // 5. Exposed Functions
+        window.handleLogin = async (e) => {
+            e.preventDefault();
+            const btn = e.submitter || e.target.querySelector('button[type="submit"]') || document.getElementById('login-submit');
+            const origHTML = btn ? btn.innerHTML : null;
+            const toast = document.getElementById('toast');
+            const username = document.getElementById('username-input').value || 'User';
+
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-75', 'cursor-not-allowed');
+                btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>';
+            }
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-[-20px]');
+            window.tempUsername = username;
+
+            try {
+                if (auth) {
+                    await signInAnonymously(auth);
+                } else {
+                    currentUser = { uid: 'demo' };
+                    // FIX: Update demo data with the entered username
+                    if (window.__demoData) {
+                        window.__demoData.username = username;
+                    }
+                    showDashboard(currentUser);
+                    listenToData(currentUser.uid);
+                }
+            } catch (error) {
+                console.error("Login failed", error);
+                alert("Login failed: " + (error && error.message ? error.message : error));
+            } finally {
+                toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-[-20px]');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-75', 'cursor-not-allowed');
+                    if (origHTML) btn.innerHTML = origHTML;
+                }
+            }
+        };
+
+        window.handleLogout = () => {
+             if (auth) signOut(auth);
+             else { currentUser = null; showLogin(); }
+        };
+
+        window.activateTab = (element) => {
+            document.querySelectorAll('.folder-flap').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+        };
+
+        window.incrementPosts = async () => {
+            if (!currentUser) return;
+            if (!db) {
+                window.__demoData.postsCount += 1;
+                updateUI(window.__demoData);
+                return;
+            }
+            const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'dashboard');
+            await updateDoc(userDocRef, { postsCount: increment(1) });
+        };
+
+        // --- Real-time Transfer Logic (WebSocket Replacement) ---
+        window.initTransferSession = async () => {
+            if (!currentUser || !db) return;
+            
+            // 1. Generate Session ID
+            currentTransferId = Math.floor(100000 + Math.random() * 900000).toString();
+            document.getElementById('transfer-code').innerText = `Code: ${currentTransferId}`;
+            
+            const transferRef = doc(db, 'artifacts', appId, 'transfers', currentTransferId);
+            
+            // 2. Set initial state
+            await setDoc(transferRef, {
+                status: 'waiting',
+                hostId: currentUser.uid,
+                timestamp: Date.now()
+            });
+
+            // 3. Listen for changes (Simulates WebSocket 'onMessage')
+            unsubscribeTransfer = onSnapshot(transferRef, (snap) => {
+                const data = snap.data();
+                if (!data) return;
+                
+                if (data.status === 'device_found') {
+                    showDeviceFound(data.deviceName || 'Unknown Device');
+                } else if (data.status === 'connected') {
+                    // Handle connection success
+                }
+            });
+        }
+
+        // Simulates a phone connecting to this session from another location
+        window.simulateRemoteDevice = async () => {
+            if (!db || !currentTransferId) {
+                // Fallback for Demo Mode
+                showDeviceFound('OnePlus 11 (Demo)');
+                return;
+            }
+            
+            const transferRef = doc(db, 'artifacts', appId, 'transfers', currentTransferId);
+            // Simulate the "Phone" writing to the DB
+            await updateDoc(transferRef, {
+                status: 'device_found',
+                deviceName: 'OnePlus 11',
+                deviceType: 'mobile'
+            });
+        }
+
+        window.stopTransferSession = () => {
+            if (unsubscribeTransfer) {
+                unsubscribeTransfer();
+                unsubscribeTransfer = null;
+            }
+        };
+
+    </script>
+
+    <script>
+        // --- Avatar Selection Logic ---
+        
+        // Sample data for avatar categories
+        const avatarData = {
+            nature: [
+                'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1518173946687-a4c8892bbd9f?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1501854140884-074cf2b21d25?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1447752875215-b2761acb3c5d?w=150&h=150&fit=crop'
+            ],
+            abstract: [
+                'https://images.unsplash.com/photo-1541701494587-cb58502866ab?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557683316-973673baf926?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=150&h=150&fit=crop'
+            ],
+            gradients: [
+                'https://images.unsplash.com/photo-1557682250-33bd709cbe85?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557682224-5b8590cd9ec5?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557682260-96773eb01377?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557682268-e3955ed5d83f?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557682233-4375260e5ef5?w=150&h=150&fit=crop',
+                'https://images.unsplash.com/photo-1557682250-f55ccf110db7?w=150&h=150&fit=crop'
+            ]
+        };
+
+        let currentSelectedAvatar = null;
+
+        window.openAvatarModal = () => {
+            const modal = document.getElementById('avatar-modal');
+            modal.classList.remove('hidden');
+            // Enable pointer events for modal
+            modal.classList.remove('pointer-events-none');
+            
+            // Allow display:flex to apply, then fade in
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                const content = document.getElementById('avatar-modal-content');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 10);
+            
+            // Load default category
+            loadAvatarCategory('nature', document.querySelector('.category-btn')); 
+        };
+
+        window.closeAvatarModal = () => {
+            const modal = document.getElementById('avatar-modal');
+            modal.classList.add('opacity-0');
+            modal.classList.add('pointer-events-none');
+            const content = document.getElementById('avatar-modal-content');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        };
+
+        window.loadAvatarCategory = (category, btnElement) => {
+            // Update active state
+            document.querySelectorAll('.category-btn').forEach(btn => btn.classList.remove('active', 'bg-white/20', 'text-white'));
+            if(btnElement) {
+                btnElement.classList.add('active', 'bg-white/20', 'text-white');
+            }
+
+            const grid = document.getElementById('avatar-grid');
+            grid.innerHTML = '';
+            
+            const images = avatarData[category] || [];
+            images.forEach(src => {
+                const div = document.createElement('div');
+                div.className = 'aspect-square rounded-xl cursor-pointer border-2 border-transparent hover:border-blue-400 transition-all overflow-hidden relative';
+                div.onclick = () => selectAvatarFromGrid(src, div);
+                
+                const img = document.createElement('img');
+                img.src = src;
+                img.className = 'w-full h-full object-cover';
+                
+                div.appendChild(img);
+                grid.appendChild(div);
+            });
+        };
+
+        window.selectAvatarFromGrid = (src, element) => {
+            // Visual selection
+            document.querySelectorAll('#avatar-grid > div').forEach(el => el.classList.remove('ring-4', 'ring-blue-500'));
+            element.classList.add('ring-4', 'ring-blue-500');
+            currentSelectedAvatar = src;
+        };
+
+        window.confirmAvatarSelection = () => {
+            if (currentSelectedAvatar) {
+                // Update Login Preview
+                const preview = document.getElementById('login-avatar-preview');
+                const icon = document.getElementById('login-avatar-icon');
+                
+                preview.style.backgroundImage = `url('${currentSelectedAvatar}')`;
+                icon.classList.add('hidden');
+                
+                // Save globally
+                window.uploadedAvatar = currentSelectedAvatar;
+            }
+            closeAvatarModal();
+        };
+
+        // --- Navigation Logic ---
+        
+        function transitionToView(targetViewId) {
+            const views = [
+                'dashboard-view', 'schedule-view', 'transfer-view', 
+                'youtube-view', 'facebook-view', 'instagram-view'
+            ];
+            
+            // 1. Hide all views & Disable interactions
+            views.forEach(id => {
+                const view = document.getElementById(id);
+                if (view) {
+                    if (id !== targetViewId) {
+                        view.classList.add('opacity-0', 'pointer-events-none');
+                        view.style.zIndex = "-1";
+                        // Wait for transition to finish before hiding completely
+                        if (!view.classList.contains('hidden')) {
+                            setTimeout(() => {
+                                if (view.id !== targetViewId) view.classList.add('hidden'); // Double check
+                            }, 500); 
+                        }
+                    }
+                }
+            });
+
+            // 2. Show Target View
+            const target = document.getElementById(targetViewId);
+            if (target) {
+                target.classList.remove('hidden');
+                // Force layout recalc
+                void target.offsetWidth; 
+                
+                target.classList.remove('opacity-0', 'pointer-events-none', 'scale-95', 'translate-x-full');
+                target.style.zIndex = "50";
+            }
+        }
+
+        // Facebook View
+        window.showFacebookView = () => {
+            transitionToView('facebook-view');
+        };
+        window.hideFacebookView = () => {
+            transitionToView('dashboard-view');
+        };
+
+        // Instagram View
+        window.showInstagramView = () => {
+            transitionToView('instagram-view');
+        };
+        window.hideInstagramView = () => {
+            transitionToView('dashboard-view');
+        };
+
+        // Youtube View
+        window.showYoutubeView = () => {
+            transitionToView('youtube-view');
+        };
+        window.hideYoutubeView = () => {
+            transitionToView('dashboard-view');
+        };
+
+        // Schedule View
+        window.showScheduleView = () => {
+            transitionToView('schedule-view');
+        };
+        window.hideScheduleView = () => {
+            transitionToView('dashboard-view');
+        };
+
+        // Transfer View
+        window.showTransferView = () => {
+            transitionToView('transfer-view');
+            window.initTransferSession && window.initTransferSession();
+        };
+        window.hideTransferView = () => {
+            transitionToView('dashboard-view');
+            window.stopTransferSession && window.stopTransferSession();
+        };
+
+        // UI Updates for Transfer
+        function showDeviceFound(deviceName) {
+            const container = document.getElementById('target-device-container');
+            const icon = document.getElementById('target-device-icon');
+            const nameEl = document.getElementById('target-device-name');
+            const status = document.getElementById('target-device-status');
+            const btn = document.getElementById('accept-btn');
+            const ring = document.getElementById('pulse-ring');
+            
+            container.classList.remove('bg-slate-50', 'text-slate-300');
+            container.classList.add('bg-blue-50', 'text-blue-500', 'border-blue-100');
+            
+            icon.classList.remove('animate-pulse');
+            icon.classList.add('scale-110');
+            
+            nameEl.innerText = deviceName;
+            status.innerText = "Ready to connect";
+            status.classList.add('text-green-500');
+            status.classList.remove('text-slate-400');
+            
+            ring.style.animation = 'none';
+            ring.style.opacity = '0';
+            
+            // Show Button
+            btn.classList.remove('scale-90', 'opacity-0', 'pointer-events-none');
+        }
+
+        function resetTransferUI() {
+            const container = document.getElementById('target-device-container');
+            const icon = document.getElementById('target-device-icon');
+            const nameEl = document.getElementById('target-device-name');
+            const status = document.getElementById('target-device-status');
+            const btn = document.getElementById('accept-btn');
+            const ring = document.getElementById('pulse-ring');
+
+            container.classList.add('bg-slate-50', 'text-slate-300');
+            container.classList.remove('bg-blue-50', 'text-blue-500', 'border-blue-100');
+            
+            icon.classList.add('animate-pulse');
+            icon.classList.remove('scale-110');
+            
+            nameEl.innerText = "Scanning...";
+            status.innerText = "Looking for nearby devices";
+            status.classList.add('text-slate-400');
+            status.classList.remove('text-green-500');
+            
+            ring.style.animation = 'pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite';
+            
+            btn.classList.add('scale-90', 'opacity-0', 'pointer-events-none');
+        }
+
+        // --- Settings Menu Logic ---
+        window.toggleSettingsMenu = () => {
+            const menu = document.getElementById('settings-menu');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                // Force reflow
+                void menu.offsetWidth;
+                menu.classList.remove('opacity-0', 'translate-y-2');
+            } else {
+                menu.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => {
+                    menu.classList.add('hidden');
+                }, 200); 
+            }
+        };
+
+        let isDarkMode = false;
+        window.toggleTheme = () => {
+            isDarkMode = !isDarkMode;
+            const bg = document.getElementById('theme-toggle-bg');
+            const knob = document.getElementById('theme-toggle-knob');
+            const icon = document.getElementById('theme-toggle-icon');
+            const html = document.documentElement;
+            
+            if(isDarkMode) {
+                // Dark Mode State
+                html.classList.add('dark'); // Helper class for Tailwind
+                bg.classList.remove('bg-slate-200');
+                bg.classList.add('bg-slate-600'); // Darker track for dark mode
+                
+                knob.classList.add('translate-x-5');
+                
+                icon.classList.remove('fa-moon', 'text-slate-400');
+                icon.classList.add('fa-sun', 'text-yellow-500');
+            } else {
+                // Light Mode State
+                html.classList.remove('dark');
+                bg.classList.remove('bg-slate-600');
+                bg.classList.add('bg-slate-200');
+                
+                knob.classList.remove('translate-x-5');
+                
+                icon.classList.remove('fa-sun', 'text-yellow-500');
+                icon.classList.add('fa-moon', 'text-slate-400');
+            }
+        };
+
+        // --- Other Logic ---
+
+        window.toggleSelection = (btn) => {
+            btn.classList.toggle('selected');
+        };
+
+        window.scheduleNow = () => {
+            const toast = document.getElementById('toast');
+            const content = document.querySelector('#schedule-view textarea').value;
+            if(!content.trim()) { alert("Please type some content first."); return; }
+            toast.innerHTML = '<i class="fas fa-check text-green-400"></i><span>Scheduled Successfully!</span>';
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-[-20px]');
+            window.incrementPosts && window.incrementPosts();
+            setTimeout(() => {
+                 toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-[-20px]');
+                 hideScheduleView();
+                 document.querySelector('#schedule-view textarea').value = '';
+                 document.querySelectorAll('.platform-btn.selected').forEach(b => b.classList.remove('selected'));
+            }, 1500);
+        };
+
+        window.togglePasswordVisibility = () => {
+            const passwordInput = document.getElementById('password-input');
+            const toggleIcon = document.getElementById('password-toggle-icon');
+            if (passwordInput.type === 'password') {
+                passwordInput.type = 'text';
+                toggleIcon.classList.remove('fa-eye');
+                toggleIcon.classList.add('fa-eye-slash');
+            } else {
+                passwordInput.type = 'password';
+                toggleIcon.classList.remove('fa-eye-slash');
+                toggleIcon.classList.add('fa-eye');
+            }
+        };
+
+        window.initGraph = function() {
+            const canvas = document.getElementById('financeGraph');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const parent = canvas.parentElement;
+            function resizeCanvas() { canvas.width = parent.clientWidth; canvas.height = parent.clientHeight; drawGraph(); }
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas(); 
+            function drawGraph() {
+                const width = canvas.width; const height = canvas.height;
+                ctx.clearRect(0, 0, width, height);
+                const gradient = ctx.createLinearGradient(0, 0, 0, height);
+                gradient.addColorStop(0, 'rgba(16, 185, 129, 0.4)'); gradient.addColorStop(1, 'rgba(16, 185, 129, 0)');   
+                const points = [{x: 0, y: height * 0.8}, {x: width * 0.2, y: height * 0.6}, {x: width * 0.4, y: height * 0.3}, {x: width * 0.6, y: height * 0.5}, {x: width * 0.8, y: height * 0.4}, {x: width, y: height * 0.1}];
+                ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+                for (let i = 0; i < points.length - 1; i++) { const midX = (points[i].x + points[i+1].x) / 2; const midY = (points[i].y + points[i+1].y) / 2; ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY); }
+                ctx.lineTo(points[points.length-1].x, points[points.length-1].y);
+                ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#10b981'; ctx.stroke();
+                ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
+            }
+        }
+    </script>
+</body>
+</html>
